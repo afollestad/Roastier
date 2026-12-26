@@ -110,19 +110,16 @@ struct AppUpdateStoragePaths: Sendable {
             throw AppUpdateFailure(message: "The staged app is outside Roastier's update storage.")
         }
 
-        let resolvedUpdatesDirectory = updatesDirectory.standardizedFileURL.resolvingSymlinksInPath()
-        let resolvedRoot = standardizedRoot.resolvingSymlinksInPath()
-        let resolvedDirectory = standardizedDirectory.resolvingSymlinksInPath()
-        let resolvedApp = standardizedApp.resolvingSymlinksInPath()
-        guard resolvedRoot.deletingLastPathComponent().path == resolvedUpdatesDirectory.path,
-              resolvedRoot.lastPathComponent == "Staged",
-              resolvedDirectory.deletingLastPathComponent().path == resolvedRoot.path,
-              resolvedDirectory.lastPathComponent == directoryName,
-              resolvedApp.deletingLastPathComponent().path == resolvedDirectory.path,
-              resolvedApp.lastPathComponent == Self.appBundleName else {
+        // Resolving the paths instead would reject a storage folder that is itself behind a symlink, because
+        // `resolvingSymlinksInPath()` leaves paths that don't exist yet unresolved.
+        for url in [standardizedRoot, standardizedDirectory, standardizedApp] where Self.isSymbolicLink(url) {
             throw AppUpdateFailure(message: "The staged app is outside Roastier's update storage.")
         }
 
         return standardizedDirectory
+    }
+
+    private static func isSymbolicLink(_ url: URL) -> Bool {
+        (try? FileManager.default.destinationOfSymbolicLink(atPath: url.path)) != nil
     }
 }

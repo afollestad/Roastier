@@ -129,10 +129,10 @@ private extension AppUpdateStager {
 
     /// Staging a newer release leaves the older one's directory behind; the install helper only removes its own.
     func removeSupersededStagedDirectories(keeping keptDirectory: URL) {
-        let children = (try? fileManager.contentsOfDirectory(at: storagePaths.stagedRootURL, includingPropertiesForKeys: nil)) ?? []
-        for child in children where child.lastPathComponent != keptDirectory.lastPathComponent {
-            let appURL = child.appendingPathComponent(AppUpdateStoragePaths.appBundleName, isDirectory: true)
-            guard let directory = try? storagePaths.validatedStagedDirectory(containing: appURL) else {
+        // Lists names rather than URLs, which come back with symlinks resolved and so look outside storage.
+        let names = (try? fileManager.contentsOfDirectory(atPath: storagePaths.stagedRootURL.path)) ?? []
+        for name in names where name != keptDirectory.lastPathComponent {
+            guard let directory = try? storagePaths.stagedAppURL(directoryName: name).deletingLastPathComponent() else {
                 continue
             }
             try? fileManager.removeItem(at: directory)

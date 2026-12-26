@@ -31,6 +31,26 @@ final class AppUpdateStagerTests {
     }
 
     @Test
+    func stagesLoadsAndCleansUpWhenStorageIsBehindASymlink() async throws {
+        let linkURL = fixture.root.appendingPathComponent("Linked")
+        try FileManager.default.createDirectory(at: fixture.updatesDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: fixture.updatesDirectory)
+        let updatesDirectory = linkURL.appendingPathComponent("Updates", isDirectory: true)
+        let olderAppURL = updatesDirectory.appendingPathComponent("Staged/v0.1.5/Roastier.app")
+        try UpdateFixture.writeApp(at: olderAppURL, version: "0.1.5")
+        let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler())
+        let stager = AppUpdateStager(
+            updatesDirectory: updatesDirectory,
+            processRunner: runner,
+            bundle: fixture.runningBundle
+        )
+
+        let stagedUpdate = try await stager.stageDownloadedUpdate(release: makeRelease(), downloadedZIPURL: zipURL)
+        #expect(try await stager.loadValidatedStagedUpdate()?.appBundleURL == stagedUpdate.appBundleURL)
+        #expect(!FileManager.default.fileExists(atPath: olderAppURL.path))
+    }
+
+    @Test
     func removesSupersededStagedUpdates() async throws {
         let olderAppURL = fixture.updatesDirectory.appendingPathComponent("Staged/v0.1.5/Roastier.app")
         try UpdateFixture.writeApp(at: olderAppURL, version: "0.1.5")
@@ -160,6 +180,21 @@ final class AppUpdateStagerTests {
             try await self.makeStager(runner).loadValidatedStagedUpdate()
         }
         #expect(FileManager.default.fileExists(atPath: externalAppURL.path))
+    }
+
+    @Test(arguments: ["Staged", "Staged/v0.2.0", "Staged/v0.2.0/Roastier.app"])
+    func loadRejectsSymlinksOutOfStorageWithoutDeletingTheirTargets(linkedPath: String) async throws {
+        let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler())
+        _ = try await makeStager(runner).stageDownloadedUpdate(release: makeRelease(), downloadedZIPURL: zipURL)
+        let linkURL = fixture.updatesDirectory.appendingPathComponent(linkedPath)
+        let externalURL = fixture.root.appendingPathComponent("Elsewhere")
+        try FileManager.default.moveItem(at: linkURL, to: externalURL)
+        try FileManager.default.createSymbolicLink(at: linkURL, withDestinationURL: externalURL)
+
+        await #expect(throws: AppUpdateFailure(message: "The staged app is outside Roastier's update storage.")) {
+            try await self.makeStager(runner).loadValidatedStagedUpdate()
+        }
+        #expect(FileManager.default.fileExists(atPath: externalURL.path))
     }
 
     private func makeStager(_ runner: FakeProcessRunner) -> AppUpdateStager {
