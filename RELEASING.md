@@ -26,7 +26,7 @@ To release, bump both, commit as `Release Roastier vX.Y.Z`, and push to `main`. 
 - Release notes are written by Copilot CLI from the commits since the previous release (or the whole history for the first one), condensed to one imperative bullet per user-facing feature or improvement.
 - A newer canary cancels an unfinished one. Release and dry run builds are never cancelled.
 - Running copies of Roastier offer each published release within about 6 hours; the in-app updater ignores drafts and prereleases.
-- To pull a release, turn it into a draft, or delete it but keep its tag: without the tag, the next push to `main` publishes that version again.
+- To pull a release, mark it as a pre-release or delete it, then ship the fix as a new version. A repository ruleset keeps `v*` tags from being moved or deleted, and releases after v0.2.2 are immutable, so their files can't be replaced.
 - Copies newer than v0.2.1 discard a pulled release they already downloaded at their next check, as long as an older release is still listed. Older copies keep offering it until a higher version is out.
 
 Download a canary (signed but not notarized, so clear the quarantine):
