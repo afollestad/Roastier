@@ -282,6 +282,7 @@ final class FakeStager: AppUpdateStaging {
     private struct State {
         var locationError: AppUpdateFailure?
         var loadResult: StagedAppUpdate?
+        var discarded: [StagedAppUpdate] = []
     }
 
     private let state = Mutex(State())
@@ -290,6 +291,10 @@ final class FakeStager: AppUpdateStaging {
 
     init(loadGate: AsyncStream<Void>? = nil) {
         self.loadGate = loadGate
+    }
+
+    var discarded: [StagedAppUpdate] {
+        state.withLock { $0.discarded }
     }
 
     func setLocationError(_ error: AppUpdateFailure?) {
@@ -317,6 +322,10 @@ final class FakeStager: AppUpdateStaging {
             }
         }
         return state.withLock { $0.loadResult }
+    }
+
+    func discardStagedUpdate(_ stagedUpdate: StagedAppUpdate) {
+        state.withLock { $0.discarded.append(stagedUpdate) }
     }
 }
 

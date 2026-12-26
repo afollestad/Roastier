@@ -73,6 +73,16 @@ final class AppUpdateStagerTests {
     }
 
     @Test
+    func discardingAStagedUpdateDeletesItFromStorage() async throws {
+        let stager = makeStager(FakeProcessRunner(handler: UpdateFixture.stagingHandler()))
+        let stagedUpdate = try await stager.stageDownloadedUpdate(release: makeRelease(), downloadedZIPURL: zipURL)
+
+        stager.discardStagedUpdate(stagedUpdate)
+        #expect(!FileManager.default.fileExists(atPath: stagedUpdate.metadataURL.path))
+        #expect(!FileManager.default.fileExists(atPath: stagedUpdate.appBundleURL.deletingLastPathComponent().path))
+    }
+
+    @Test
     func rejectsUpdateThatIsNotNewer() async {
         let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler(extractedVersion: "0.1.0"))
         await expectStagingFails("The update is not newer than this Roastier build.", runner: runner, release: makeRelease("0.1.0"))

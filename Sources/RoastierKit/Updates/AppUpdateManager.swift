@@ -192,9 +192,11 @@ private extension AppUpdateManager {
         switch result {
         case .updateAvailable(let release):
             status = .updateAvailable(release)
+            discardStagedUpdateIfWithdrawn(newestRelease: release)
             startDownloadIfNeeded(for: release, trigger: trigger)
         case .upToDate(let release):
             status = .upToDate(release)
+            discardStagedUpdateIfWithdrawn(newestRelease: release)
             if case .failed = downloadState {
                 downloadState = .idle
             }
@@ -205,6 +207,21 @@ private extension AppUpdateManager {
             if trigger == .manual {
                 manualCheckFeedback = .unavailable(reason)
             }
+        }
+    }
+
+    /// A staged update newer than every listed release was pulled after its download, most likely for being broken.
+    func discardStagedUpdateIfWithdrawn(newestRelease: AppUpdateRelease) {
+        guard let stagedUpdate, stagedUpdate.release.version > newestRelease.version else {
+            return
+        }
+        if case .installing = downloadState {
+            return
+        }
+        stager.discardStagedUpdate(stagedUpdate)
+        self.stagedUpdate = nil
+        if case .readyToInstall = downloadState {
+            downloadState = .idle
         }
     }
 

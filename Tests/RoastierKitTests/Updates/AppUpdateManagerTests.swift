@@ -130,6 +130,33 @@ struct AppUpdateManagerTests {
     }
 
     @Test
+    func withdrawnReleaseIsDiscardedWhenNothingNewerIsListed() async {
+        stager.setLoadResult(makeStagedUpdate(makeRelease()))
+        client.setResult(.found(makeRelease("0.1.0")))
+        let manager = makeManager()
+        await manager.loadStagedUpdate()
+
+        await manager.runCheck(trigger: .automatic)
+        #expect(stager.discarded == [makeStagedUpdate(makeRelease())])
+        #expect(manager.stagedUpdate == nil)
+        #expect(manager.downloadState == .idle)
+        #expect(manager.badge == .none)
+    }
+
+    @Test
+    func withdrawnReleaseIsReplacedByTheNewestListedOne() async {
+        stager.setLoadResult(makeStagedUpdate(makeRelease("0.3.0")))
+        let manager = makeManager()
+        await manager.loadStagedUpdate()
+
+        await manager.runCheck(trigger: .automatic)
+        await manager.downloadTask?.value
+        #expect(stager.discarded == [makeStagedUpdate(makeRelease("0.3.0"))])
+        #expect(downloader.downloadedTags == ["v0.2.0"])
+        #expect(manager.downloadState == .readyToInstall(makeStagedUpdate(makeRelease())))
+    }
+
+    @Test
     func onlyManualChecksReportBeingUpToDate() async {
         client.setResult(.found(makeRelease("0.1.0")))
         let manager = makeManager()
@@ -158,6 +185,7 @@ struct AppUpdateManagerTests {
 
         await manager.forceCheck()
         #expect(manager.manualCheckFeedback == .unavailable(.requestFailed(statusCode: 503)))
+        #expect(manager.badge == .readyToInstall)
         #expect(manager.status == .updateAvailable(makeRelease()))
         #expect(manager.latestRelease == makeRelease())
     }
@@ -208,7 +236,9 @@ struct AppUpdateManagerTests {
         }
         #expect(client.callCount == 1)
     }
+}
 
+extension AppUpdateManagerTests {
     @Test
     func installHandsTheStagedUpdateToTheInstaller() async {
         stager.setLoadResult(makeStagedUpdate(makeRelease()))
@@ -231,10 +261,10 @@ struct AppUpdateManagerTests {
         #expect(installer.installed.count == 1)
     }
 
-    @Test
-    func newerReleaseFoundDuringAnInstallIsNotDownloaded() async {
+    @Test(arguments: ["0.1.0", "0.3.0"])
+    func checksDuringAnInstallLeaveItAlone(newestVersion: String) async {
         stager.setLoadResult(makeStagedUpdate(makeRelease()))
-        client.setResult(.found(makeRelease("0.3.0")))
+        client.setResult(.found(makeRelease(newestVersion)))
         let manager = makeManager()
         await manager.loadStagedUpdate()
 
@@ -242,6 +272,7 @@ struct AppUpdateManagerTests {
         await manager.forceCheck()
         #expect(manager.downloadTask == nil)
         #expect(downloader.downloadedTags.isEmpty)
+        #expect(stager.discarded.isEmpty)
         #expect(manager.downloadState == .installing(makeStagedUpdate(makeRelease())))
     }
 

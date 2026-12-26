@@ -50,6 +50,8 @@ protocol AppUpdateStaging: Sendable {
     ) async throws -> StagedAppUpdate
 
     func loadValidatedStagedUpdate() async throws -> StagedAppUpdate?
+
+    func discardStagedUpdate(_ stagedUpdate: StagedAppUpdate)
 }
 
 protocol AppUpdateInstalling: Sendable {

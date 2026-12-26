@@ -114,6 +114,13 @@ struct AppUpdateStager: AppUpdateStaging, @unchecked Sendable {
         }
         return stagedUpdate
     }
+
+    func discardStagedUpdate(_ stagedUpdate: StagedAppUpdate) {
+        try? fileManager.removeItem(at: storagePaths.metadataURL)
+        if let stagedDirectory = try? storagePaths.validatedStagedDirectory(containing: stagedUpdate.appBundleURL) {
+            try? fileManager.removeItem(at: stagedDirectory)
+        }
+    }
 }
 
 private extension AppUpdateStager {
