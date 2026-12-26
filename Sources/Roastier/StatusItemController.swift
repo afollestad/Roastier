@@ -52,6 +52,8 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             return
         }
         launchAtLogin.refresh()
+        // A check that outlasts the popover leaves its result behind.
+        updates.dismissManualCheckFeedback()
         // The popover's window can only become key once the app is active; until then its controls render dimmed.
         NSApp.activate()
         popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
