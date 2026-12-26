@@ -9,6 +9,7 @@ struct AppUpdateInstaller: AppUpdateInstalling, @unchecked Sendable {
     private let processRunner: any ProcessRunning
     private let fileManager: FileManager
     private let installLocation: AppUpdateInstallLocation
+    private let bundleValidator: AppUpdateBundleValidator
     private let processIdentifier: @Sendable () -> Int32
     private let helperScript: AppUpdateInstallHelperScript
     private let launchHelper: LaunchHelper
@@ -30,6 +31,7 @@ struct AppUpdateInstaller: AppUpdateInstalling, @unchecked Sendable {
         self.processRunner = processRunner
         self.fileManager = fileManager
         installLocation = AppUpdateInstallLocation(bundle: bundle, fileManager: fileManager)
+        bundleValidator = AppUpdateBundleValidator(processRunner: processRunner, installLocation: installLocation)
         self.processIdentifier = processIdentifier
         self.helperScript = helperScript
         self.launchHelper = launchHelper
@@ -79,7 +81,7 @@ struct AppUpdateInstaller: AppUpdateInstalling, @unchecked Sendable {
 }
 
 private extension AppUpdateInstaller {
-    /// Re-checks the staged files right before install, since they sat on disk since staging.
+    /// Repeats staging's checks right before install: other processes could have replaced the staged app since.
     func verifyInstallInputs(targetAppURL: URL, stagedUpdate: StagedAppUpdate) async throws -> URL {
         try storagePaths.validateMetadataURL(stagedUpdate.metadataURL)
         let stagedDirectory = try storagePaths.validatedStagedDirectory(containing: stagedUpdate.appBundleURL)
@@ -93,20 +95,12 @@ private extension AppUpdateInstaller {
             throw AppUpdateFailure(message: "The downloaded update's metadata is no longer available.")
         }
 
-        try await verifySignature(of: targetAppURL, failureMessage: "The running app is not signed correctly.")
-        try await verifySignature(of: stagedUpdate.appBundleURL, failureMessage: "The downloaded update is not signed correctly.")
-        return stagedDirectory
-    }
-
-    func verifySignature(of appURL: URL, failureMessage: String) async throws {
-        let result = try await processRunner.run(
+        try await processRunner.runRequired(
             executable: "/usr/bin/codesign",
-            args: ["--verify", "--deep", "--strict", "--verbose=2", appURL.path],
-            timeout: .seconds(60)
+            args: ["--verify", "--deep", "--strict", "--verbose=2", targetAppURL.path],
+            failureMessage: "The running app is not signed correctly."
         )
-        guard result.succeeded else {
-            let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw AppUpdateFailure(message: detail.isEmpty ? failureMessage : "\(failureMessage) \(detail)")
-        }
+        try await bundleValidator.validate(stagedUpdate.appBundleURL, release: stagedUpdate.release)
+        return stagedDirectory
     }
 }

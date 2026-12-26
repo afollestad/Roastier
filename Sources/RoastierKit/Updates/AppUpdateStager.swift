@@ -1,12 +1,12 @@
 import Foundation
 
-/// Extracts a downloaded ZIP and admits its app into update storage only if it is the expected, newer,
-/// Gatekeeper-approved build signed by the same identity as the running app.
+/// Extracts a downloaded ZIP and admits its app into update storage only if `AppUpdateBundleValidator` accepts it.
 struct AppUpdateStager: AppUpdateStaging, @unchecked Sendable {
     private let storagePaths: AppUpdateStoragePaths
     private let processRunner: any ProcessRunning
     private let fileManager: FileManager
     private let installLocation: AppUpdateInstallLocation
+    private let bundleValidator: AppUpdateBundleValidator
     private let now: @Sendable () -> Date
 
     init(
@@ -20,6 +20,7 @@ struct AppUpdateStager: AppUpdateStaging, @unchecked Sendable {
         self.processRunner = processRunner
         self.fileManager = fileManager
         installLocation = AppUpdateInstallLocation(bundle: bundle, fileManager: fileManager)
+        bundleValidator = AppUpdateBundleValidator(processRunner: processRunner, installLocation: installLocation)
         self.now = now
     }
 
@@ -39,7 +40,7 @@ struct AppUpdateStager: AppUpdateStaging, @unchecked Sendable {
             try? fileManager.removeItem(at: downloadedZIPURL)
         }
 
-        try await runRequired(
+        try await processRunner.runRequired(
             executable: "/usr/bin/ditto",
             args: ["-x", "-k", downloadedZIPURL.path, extractedDirectory.path],
             failureMessage: "Could not extract the update archive."
@@ -140,89 +141,10 @@ private extension AppUpdateStager {
 
     func validateExtractedApp(_ appURL: URL, release: AppUpdateRelease) async throws {
         var isDirectory: ObjCBool = false
-        guard fileManager.fileExists(atPath: appURL.path, isDirectory: &isDirectory),
-              isDirectory.boolValue,
-              appURL.lastPathComponent == AppUpdateStoragePaths.appBundleName else {
+        guard fileManager.fileExists(atPath: appURL.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             throw AppUpdateFailure(message: "The update archive did not contain Roastier.app at the top level.")
         }
-        guard let stagedBundle = Bundle(url: appURL),
-              stagedBundle.bundleIdentifier == installLocation.bundle.bundleIdentifier else {
-            throw AppUpdateFailure(message: "The update's bundle identifier does not match Roastier.")
-        }
-        let stagedVersion = (stagedBundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
-            .flatMap(AppUpdateVersion.init(string:))
-        guard let stagedVersion, stagedVersion == release.version else {
-            throw AppUpdateFailure(message: "The update's version does not match \(release.tagName).")
-        }
-        if let runningVersion = installLocation.runningVersion, stagedVersion <= runningVersion {
-            throw AppUpdateFailure(message: "The update is not newer than this Roastier build.")
-        }
-
-        try await runRequired(
-            executable: "/usr/bin/codesign",
-            args: ["--verify", "--deep", "--strict", "--verbose=2", appURL.path],
-            failureMessage: "The update's code signature is invalid."
-        )
-        try await runRequired(
-            executable: "/usr/sbin/spctl",
-            args: ["--assess", "--type", "execute", "--verbose=2", appURL.path],
-            failureMessage: "Gatekeeper rejected the update."
-        )
-        try await verifySigningMatchesRunningApp(stagedAppURL: appURL)
-    }
-
-    func verifySigningMatchesRunningApp(stagedAppURL: URL) async throws {
-        let runningSignature = try await signatureDetails(for: installLocation.bundle.bundleURL)
-        let stagedSignature = try await signatureDetails(for: stagedAppURL)
-        guard let runningTeamIdentifier = runningSignature.teamIdentifier,
-              runningTeamIdentifier == stagedSignature.teamIdentifier else {
-            throw AppUpdateFailure(message: "The update is not signed by the same team as Roastier.")
-        }
-        guard !runningSignature.authorities.isEmpty,
-              runningSignature.authorities == stagedSignature.authorities else {
-            throw AppUpdateFailure(message: "The update's signing identity does not match Roastier's.")
-        }
-    }
-
-    func signatureDetails(for appURL: URL) async throws -> AppUpdateSignatureDetails {
-        let result = try await processRunner.run(
-            executable: "/usr/bin/codesign",
-            args: ["-dv", "--verbose=4", appURL.path],
-            timeout: .seconds(30)
-        )
-        guard result.succeeded else {
-            throw AppUpdateFailure(message: "Could not read the app's signing identity.")
-        }
-        // `codesign -d` writes its report to stderr.
-        return AppUpdateSignatureDetails(output: result.stderr)
-    }
-
-    func runRequired(executable: String, args: [String], failureMessage: String) async throws {
-        let result = try await processRunner.run(executable: executable, args: args, timeout: .seconds(120))
-        guard result.succeeded else {
-            let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
-            throw AppUpdateFailure(message: detail.isEmpty ? failureMessage : "\(failureMessage) \(detail)")
-        }
-    }
-}
-
-private struct AppUpdateSignatureDetails {
-    let teamIdentifier: String?
-    let authorities: [String]
-
-    init(output: String) {
-        var teamIdentifier: String?
-        var authorities: [String] = []
-        for line in output.components(separatedBy: .newlines) {
-            if line.hasPrefix("TeamIdentifier=") {
-                teamIdentifier = String(line.dropFirst("TeamIdentifier=".count))
-            } else if line.hasPrefix("Authority=") {
-                authorities.append(String(line.dropFirst("Authority=".count)))
-            }
-        }
-        // Ad hoc signatures report "not set", which must never count as a match.
-        self.teamIdentifier = teamIdentifier == "not set" ? nil : teamIdentifier
-        self.authorities = authorities
+        try await bundleValidator.validate(appURL, release: release)
     }
 }
 

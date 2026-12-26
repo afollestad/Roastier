@@ -20,7 +20,7 @@ final class AppUpdateInstallerTests {
     @Test
     func launchesHelperThenTerminates() async throws {
         let stagedUpdate = try stageUpdate()
-        let runner = FakeProcessRunner()
+        let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler())
 
         try await makeInstaller(runner).installAndRelaunch(stagedUpdate: stagedUpdate)
 
@@ -31,7 +31,10 @@ final class AppUpdateInstallerTests {
         #expect(URL(fileURLWithPath: launch.arguments[3]).lastPathComponent == "Roastier.app")
         #expect(URL(fileURLWithPath: launch.arguments[4]).lastPathComponent.hasPrefix(".Roastier.app.backup-"))
         #expect(didTerminate)
-        #expect(runner.invocations.count == 2)
+        let verifiedStagedApp = runner.invocations.contains { invocation in
+            invocation.last == stagedUpdate.appBundleURL.path && invocation.contains("=anchor apple generic")
+        }
+        #expect(verifiedStagedApp)
     }
 
     @Test
@@ -39,25 +42,51 @@ final class AppUpdateInstallerTests {
         let stagedUpdate = try stageUpdate()
         try FileManager.default.removeItem(at: stagedUpdate.appBundleURL)
 
-        await #expect(throws: AppUpdateFailure(message: "The downloaded update is no longer available.")) {
-            try await self.makeInstaller(FakeProcessRunner()).installAndRelaunch(stagedUpdate: stagedUpdate)
-        }
-        #expect(launches.all.isEmpty)
-        #expect(!didTerminate)
+        await expectInstallFails("The downloaded update is no longer available.", stagedUpdate, runner: FakeProcessRunner())
     }
 
     @Test
-    func refusesUnsignedStagedApp() async throws {
+    func refusesStagedAppWithInvalidSignature() async throws {
         let stagedUpdate = try stageUpdate()
         let runner = FakeProcessRunner { _, args in
             let isStaged = args.last?.contains("/Updates/") ?? false
             return ProcessResult(stdout: "", stderr: isStaged ? "code object is not signed" : "", exitCode: isStaged ? 1 : 0)
         }
 
-        await #expect(throws: AppUpdateFailure(message: "The downloaded update is not signed correctly. code object is not signed")) {
+        await expectInstallFails("The update's code signature is invalid. code object is not signed", stagedUpdate, runner: runner)
+    }
+
+    @Test
+    func refusesStagedAppReplacedByAnotherSigner() async throws {
+        let stagedUpdate = try stageUpdate()
+        let otherTeam = UpdateFixture.signature.replacingOccurrences(of: "TEAM123456", with: "OTHER12345")
+        let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler(stagedSignature: otherTeam))
+
+        await expectInstallFails("The update is not signed by the same team as Roastier.", stagedUpdate, runner: runner)
+    }
+
+    @Test
+    func refusesStagedAppReplacedByAnotherVersion() async throws {
+        let stagedUpdate = try stageUpdate()
+        // Loads the bundle before replacing it, since a cached `Bundle` would still report the staged version.
+        #expect(Bundle(url: stagedUpdate.appBundleURL)?.infoDictionary?["CFBundleShortVersionString"] as? String == "0.2.0")
+        try UpdateFixture.writeApp(at: stagedUpdate.appBundleURL, version: "0.0.9")
+        let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler())
+
+        await expectInstallFails("The update's version does not match v0.2.0.", stagedUpdate, runner: runner)
+    }
+
+    private func expectInstallFails(
+        _ message: String,
+        _ stagedUpdate: StagedAppUpdate,
+        runner: FakeProcessRunner,
+        sourceLocation: SourceLocation = #_sourceLocation
+    ) async {
+        await #expect(throws: AppUpdateFailure(message: message), sourceLocation: sourceLocation) {
             try await self.makeInstaller(runner).installAndRelaunch(stagedUpdate: stagedUpdate)
         }
-        #expect(!didTerminate)
+        #expect(launches.all.isEmpty, sourceLocation: sourceLocation)
+        #expect(!didTerminate, sourceLocation: sourceLocation)
     }
 
     private func makeInstaller(_ runner: FakeProcessRunner) -> AppUpdateInstaller {

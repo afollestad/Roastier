@@ -15,6 +15,17 @@ protocol ProcessRunning: Sendable {
     func run(executable: String, args: [String], timeout: Duration) async throws -> ProcessResult
 }
 
+extension ProcessRunning {
+    /// Throws `failureMessage`, followed by the tool's stderr, unless the tool succeeds.
+    func runRequired(executable: String, args: [String], failureMessage: String) async throws {
+        let result = try await run(executable: executable, args: args, timeout: .seconds(120))
+        guard result.succeeded else {
+            let detail = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+            throw AppUpdateFailure(message: detail.isEmpty ? failureMessage : "\(failureMessage) \(detail)")
+        }
+    }
+}
+
 struct ProcessRunner: ProcessRunning {
     func run(executable: String, args: [String], timeout: Duration) async throws -> ProcessResult {
         let process = Process()
