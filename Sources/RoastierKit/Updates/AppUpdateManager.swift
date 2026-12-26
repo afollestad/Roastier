@@ -47,6 +47,7 @@ public final class AppUpdateManager {
     @ObservationIgnored private let installer: any AppUpdateInstalling
     @ObservationIgnored private let sleep: AwakeController.Sleep
     @ObservationIgnored private var didStartAutomaticChecks = false
+    @ObservationIgnored private var stagedUpdateLoadTask: Task<Void, Never>?
     @ObservationIgnored private var automaticCheckTask: Task<Void, Never>?
     @ObservationIgnored private var activeCheckTask: Task<AppUpdateCheckResult, Never>?
     @ObservationIgnored private var lastFailedDownloadTag: String?
@@ -97,15 +98,17 @@ public final class AppUpdateManager {
         return .none
     }
 
-    /// Restores a staged update from a previous launch, then checks now and every six hours after the last check, or
+    /// Restores a staged update from a previous launch and checks now, then every six hours after the last check, or
     /// sooner if that one couldn't reach GitHub.
     public func startAutomaticChecks() {
         guard !didStartAutomaticChecks else {
             return
         }
         didStartAutomaticChecks = true
-        Task {
+        stagedUpdateLoadTask = Task {
             await loadStagedUpdate()
+        }
+        Task {
             await runCheck(trigger: .automatic)
         }
     }
@@ -147,6 +150,8 @@ public final class AppUpdateManager {
         }
         let check = activeCheckTask ?? startCheckTask()
         let result = await check.value
+        // Applied before the staged update is known, a result would download that same release again.
+        await stagedUpdateLoadTask?.value
         if activeCheckTask == check {
             activeCheckTask = nil
             isChecking = false

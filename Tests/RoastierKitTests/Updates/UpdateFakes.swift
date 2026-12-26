@@ -285,6 +285,12 @@ final class FakeStager: AppUpdateStaging {
     }
 
     private let state = Mutex(State())
+    /// When set, each load waits for a value before answering.
+    private let loadGate: AsyncStream<Void>?
+
+    init(loadGate: AsyncStream<Void>? = nil) {
+        self.loadGate = loadGate
+    }
 
     func setLocationError(_ error: AppUpdateFailure?) {
         state.withLock { $0.locationError = error }
@@ -305,7 +311,12 @@ final class FakeStager: AppUpdateStaging {
     }
 
     func loadValidatedStagedUpdate() async throws -> StagedAppUpdate? {
-        state.withLock { $0.loadResult }
+        if let loadGate {
+            for await _ in loadGate {
+                break
+            }
+        }
+        return state.withLock { $0.loadResult }
     }
 }
 

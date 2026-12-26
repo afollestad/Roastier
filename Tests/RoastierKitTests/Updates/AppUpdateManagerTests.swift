@@ -90,6 +90,31 @@ struct AppUpdateManagerTests {
     }
 
     @Test
+    func checkOvertakingTheLaunchLoadDoesNotDownloadTheStagedReleaseAgain() async {
+        let (gate, opener) = AsyncStream.makeStream(of: Void.self)
+        let stager = FakeStager(loadGate: gate)
+        stager.setLoadResult(makeStagedUpdate(makeRelease()))
+        let manager = makeManager(stager: stager)
+
+        manager.startAutomaticChecks()
+        let manual = Task { await manager.forceCheck() }
+        while client.callCount == 0 {
+            await Task.yield()
+        }
+        // Gives a check that doesn't wait for the load time to apply its result first.
+        for _ in 0..<1_000 {
+            await Task.yield()
+        }
+        opener.yield()
+        opener.finish()
+
+        #expect(await manual.value == .updateAvailable(makeRelease()))
+        #expect(downloader.downloadedTags.isEmpty)
+        #expect(manager.downloadTask == nil)
+        #expect(manager.downloadState == .readyToInstall(makeStagedUpdate(makeRelease())))
+    }
+
+    @Test
     func failedReplacementKeepsOfferingTheStagedUpdate() async {
         stager.setLoadResult(makeStagedUpdate(makeRelease()))
         client.setResult(.found(makeRelease("0.3.0")))
@@ -227,13 +252,14 @@ struct AppUpdateManagerTests {
 
     private func makeManager(
         client: FakeReleaseClient? = nil,
+        stager: FakeStager? = nil,
         sleep: @escaping AwakeController.Sleep = { _ in try await Task.sleep(for: .seconds(3_600)) }
     ) -> AppUpdateManager {
         AppUpdateManager(
             releaseClient: client ?? self.client,
             versionProvider: FakeVersionProvider(),
             downloader: downloader,
-            stager: stager,
+            stager: stager ?? self.stager,
             installer: installer,
             sleep: sleep
         )
