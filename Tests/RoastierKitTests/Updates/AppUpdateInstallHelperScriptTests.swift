@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RoastierKit
 
-/// Runs the real zsh helper against throwaway bundles, with fake copy and open tools.
+/// Runs the real zsh helper against throwaway bundles, with fake copy, codesign, and open tools.
 final class AppUpdateInstallHelperScriptTests {
     private static let recordingOpenScript = """
         #!/bin/zsh
@@ -12,6 +12,11 @@ final class AppUpdateInstallHelperScriptTests {
     private static let copyScript = """
         #!/bin/zsh
         /usr/bin/ditto "$1" "$2"
+        """
+    /// Accepts only a complete copy of the staged app.
+    private static let codesignScript = """
+        #!/bin/zsh
+        [ "$1 $2" = "--verify --deep" ] && [ -e "$3/new.txt" ]
         """
 
     private let root = FileManager.default.temporaryDirectory
@@ -59,6 +64,15 @@ final class AppUpdateInstallHelperScriptTests {
     @Test
     func copyFailureRestoresAppAndMetadata() throws {
         let fixture = try makeFixture(copyScript: "#!/bin/zsh\nexit 1", openScript: Self.recordingOpenScript)
+
+        #expect(try fixture.run() == 1)
+        expectRolledBack(fixture)
+        #expect(try fixture.openInvocations() == [fixture.targetAppURL.path])
+    }
+
+    @Test
+    func incompleteCopyRestoresAppAndMetadata() throws {
+        let fixture = try makeFixture(copyScript: "#!/bin/zsh\nmkdir \"$2\"", openScript: Self.recordingOpenScript)
 
         #expect(try fixture.run() == 1)
         expectRolledBack(fixture)
@@ -118,6 +132,7 @@ final class AppUpdateInstallHelperScriptTests {
         let fixture = HelperFixture(
             script: AppUpdateInstallHelperScript(
                 copyExecutableURL: try writeExecutable(named: "copy.zsh", contents: copyScript),
+                codesignExecutableURL: try writeExecutable(named: "codesign.zsh", contents: Self.codesignScript),
                 openExecutableURL: try writeExecutable(named: "open.zsh", contents: openScript),
                 relaunchGraceSeconds: 0
             ),

@@ -1,10 +1,11 @@
 import Foundation
 
 /// The zsh helper that replaces the app bundle once the running app quits, rolling back to the old bundle and
-/// staged metadata if the copy or relaunch fails.
+/// staged metadata if the copy, its verification, or the relaunch fails.
 struct AppUpdateInstallHelperScript: Sendable {
     static let live = AppUpdateInstallHelperScript(
         copyExecutableURL: URL(fileURLWithPath: "/usr/bin/ditto"),
+        codesignExecutableURL: URL(fileURLWithPath: "/usr/bin/codesign"),
         openExecutableURL: URL(fileURLWithPath: "/usr/bin/open"),
         relaunchGraceSeconds: 3
     )
@@ -12,6 +13,7 @@ struct AppUpdateInstallHelperScript: Sendable {
     static let shellURL = URL(fileURLWithPath: "/bin/zsh")
 
     let copyExecutableURL: URL
+    let codesignExecutableURL: URL
     let openExecutableURL: URL
     let relaunchGraceSeconds: TimeInterval
 
@@ -31,6 +33,7 @@ struct AppUpdateInstallHelperScript: Sendable {
             invocation.quarantinedMetadataURL.path,
             invocation.helperURL.path,
             copyExecutableURL.path,
+            codesignExecutableURL.path,
             openExecutableURL.path,
             "\(relaunchGraceSeconds)"
         ]
@@ -51,8 +54,9 @@ struct AppUpdateInstallHelperScript: Sendable {
         QUARANTINED_METADATA_FILE="$8"
         HELPER_FILE="$9"
         COPY_EXECUTABLE="${10}"
-        OPEN_EXECUTABLE="${11}"
-        GRACE_SECONDS="${12}"
+        CODESIGN_EXECUTABLE="${11}"
+        OPEN_EXECUTABLE="${12}"
+        GRACE_SECONDS="${13}"
 
         exec >>"$LOG_FILE" 2>&1
         echo "Starting Roastier update install at $(date)"
@@ -109,6 +113,11 @@ struct AppUpdateInstallHelperScript: Sendable {
 
         if ! "$COPY_EXECUTABLE" "$STAGED_APP" "$TARGET_APP"; then
           rollback "Failed to copy staged app; restoring backup"
+        fi
+
+        # `ditto` can exit 0 after failing to copy a file, for example on a full disk.
+        if ! "$CODESIGN_EXECUTABLE" --verify --deep "$TARGET_APP"; then
+          rollback "The copied app is incomplete; restoring backup"
         fi
 
         if ! "$OPEN_EXECUTABLE" "$TARGET_APP"; then
