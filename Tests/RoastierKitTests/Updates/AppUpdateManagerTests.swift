@@ -159,8 +159,17 @@ struct AppUpdateManagerTests {
         #expect(!manager.isChecking)
     }
 
-    @Test
-    func automaticChecksRunAtLaunchAndEverySixHours() async {
+    @Test(arguments: [
+        (AppUpdateReleaseLookupResult.found(makeRelease()), Duration.seconds(21_600)),
+        (.found(makeRelease("0.1.0")), .seconds(21_600)),
+        (.unavailable(.rateLimited(resetDate: nil)), .seconds(21_600)),
+        (.unavailable(.transportFailed("offline")), .seconds(900))
+    ])
+    func automaticChecksRunAtLaunchAndRepeatSoonerWhenUnreachable(
+        result: AppUpdateReleaseLookupResult,
+        interval: Duration
+    ) async {
+        client.setResult(result)
         let (sleeps, recorder) = AsyncStream.makeStream(of: Duration.self)
         let manager = makeManager { duration in
             recorder.yield(duration)
@@ -169,7 +178,7 @@ struct AppUpdateManagerTests {
 
         manager.startAutomaticChecks()
         for await duration in sleeps {
-            #expect(duration == .seconds(21_600))
+            #expect(duration == interval)
             break
         }
         #expect(client.callCount == 1)

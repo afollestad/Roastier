@@ -31,6 +31,8 @@ enum AppUpdateCheckTrigger: Equatable, Sendable {
 @Observable
 public final class AppUpdateManager {
     static let automaticCheckInterval: Duration = .seconds(6 * 60 * 60)
+    /// Checks due at login or on wake often run before the network is up.
+    static let unreachableRetryInterval: Duration = .seconds(15 * 60)
 
     public private(set) var status: AppUpdateStatus = .idle
     public private(set) var isChecking = false
@@ -95,7 +97,8 @@ public final class AppUpdateManager {
         return .none
     }
 
-    /// Restores a staged update from a previous launch, then checks now and every six hours after the last check.
+    /// Restores a staged update from a previous launch, then checks now and every six hours after the last check, or
+    /// sooner if that one couldn't reach GitHub.
     public func startAutomaticChecks() {
         guard !didStartAutomaticChecks else {
             return
@@ -149,7 +152,7 @@ public final class AppUpdateManager {
             isChecking = false
         }
         apply(result, trigger: trigger)
-        scheduleNextAutomaticCheck()
+        scheduleNextAutomaticCheck(after: result)
         return result
     }
 
@@ -256,15 +259,20 @@ private extension AppUpdateManager {
         downloadState = .downloading(release, progress: progress)
     }
 
-    func scheduleNextAutomaticCheck() {
+    func scheduleNextAutomaticCheck(after result: AppUpdateCheckResult) {
         guard didStartAutomaticChecks else {
             return
+        }
+        let interval = if case .unavailable(.transportFailed) = result {
+            Self.unreachableRetryInterval
+        } else {
+            Self.automaticCheckInterval
         }
         automaticCheckTask?.cancel()
         let sleep = sleep
         automaticCheckTask = Task { [weak self] in
             do {
-                try await sleep(Self.automaticCheckInterval)
+                try await sleep(interval)
             } catch {
                 return
             }
