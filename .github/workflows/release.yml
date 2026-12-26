@@ -92,6 +92,11 @@ jobs:
           TAG_NAME: ${{ needs.detect.outputs.tag }}
         run: scripts/ci/ensure-release-tag-available.sh
 
+      # `ci.yml` runs beside this workflow, so its failure can't stop a release.
+      - name: Test
+        if: needs.detect.outputs.mode != 'canary'
+        run: ./scripts/test.sh
+
       - name: Import signing certificate
         env:
           MACOS_CERTIFICATE_P12_BASE64: ${{ secrets.MACOS_CERTIFICATE_P12_BASE64 }}
