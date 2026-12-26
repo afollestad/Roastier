@@ -4,6 +4,7 @@ These instructions cover the CI scripts under `scripts/ci/`; `RELEASING.md` docu
 
 - **Keep YAML thin.** Put logic here and keep `.github/workflows/*.yml` as orchestration. Keep both workflows on the same runner label and `DEVELOPER_DIR`, so releases build on the validated toolchain.
 - **Protect secrets.** Never print secret values, enable shell tracing, or write signing material outside `$RUNNER_TEMP`.
+- **Sign only in the build step.** `delete-signing-keychain.sh` runs right after it, so Copilot and other third-party tools never run beside the signing key.
 - **Fail before publishing.** Validate the version, tag, signature, notarization, and packages before creating the tag or GitHub Release; only push-triggered `release` runs may do either.
 - **Let `detect-release-version.py` own the mode.** The workflow only compares its outputs and never recomputes them from `github.event_name`.
 - **Ship dSYMs with every binary.** Release builds strip the app, so `create-dsym-zip.sh` matches dSYM UUIDs to every shipped slice before notarization.

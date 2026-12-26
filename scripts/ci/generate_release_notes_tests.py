@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -100,6 +101,13 @@ class GenerateReleaseNotesTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.notes(), notes)
         self.assertIn(f"range {self.base_commit}..HEAD", self.prompt())
+
+    def test_copilot_may_write_only_the_notes_file(self) -> None:
+        self.commit("Add duration slider")
+
+        self.run_generator(generated_notes=f"{VALID_BULLET}\n{FULL_CHANGELOG}\n")
+
+        self.assertEqual(re.findall(r"--allow\S*", self.prompt()), [f"--allow-tool=write({self.repo}/.release-notes.md)"])
 
     def test_first_release_covers_full_history_and_links_its_commits(self) -> None:
         self.commit("Add duration slider")

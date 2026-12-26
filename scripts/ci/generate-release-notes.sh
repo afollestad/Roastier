@@ -52,10 +52,10 @@ if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
 fi
 
 if (( candidate_commit_count > 0 )); then
-  "$copilot_executable" --silent --no-ask-user --no-custom-instructions \
-    --allow-tool='shell(git log:*)' \
-    --allow-tool='shell(git show:*)' \
-    --allow-tool=write \
+  # Read-only git commands run without a rule. Allowing `git log` or `git show` would also approve their `--output`, and
+  # a bare `write` would approve shell redirection; either could change any file.
+  "$copilot_executable" --silent --no-ask-user --no-custom-instructions --no-auto-update \
+    --allow-tool="write(${RELEASE_NOTES_PATH})" \
     -p "$prompt" > /dev/null
 else
   printf '%s\n' "$expected_full_changelog" > "$RELEASE_NOTES_PATH"

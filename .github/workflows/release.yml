@@ -102,6 +102,9 @@ jobs:
       - name: Build signed app
         run: scripts/ci/build-release-app.sh
 
+      - name: Delete signing keychain
+        run: scripts/ci/delete-signing-keychain.sh
+
       - name: Verify app metadata and signature
         env:
           VERSION: ${{ needs.detect.outputs.version }}
@@ -175,13 +178,15 @@ jobs:
         with:
           node-version: 24
 
+      # Pinned because it runs with this job's write token. `@github/copilot` would add a dependency that isn't.
       - name: Install Copilot CLI
         if: needs.detect.outputs.mode == 'release'
-        run: npm install --global @github/copilot
+        run: npm install --global @github/copilot-darwin-arm64@1.0.129
 
       - name: Build release notes with Copilot
         if: needs.detect.outputs.mode == 'release'
         env:
+          COPILOT_EXECUTABLE: copilot-darwin-arm64
           GITHUB_TOKEN: ${{ github.token }}
           PREVIOUS_TAG: ${{ steps.previous_tag.outputs.tag }}
           RELEASE_NOTES_BASE: ${{ steps.previous_tag.outputs.notes_base }}
