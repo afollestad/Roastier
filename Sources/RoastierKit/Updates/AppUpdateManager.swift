@@ -50,7 +50,8 @@ public final class AppUpdateManager {
     @ObservationIgnored private var stagedUpdateLoadTask: Task<Void, Never>?
     @ObservationIgnored private var automaticCheckTask: Task<Void, Never>?
     @ObservationIgnored private var activeCheckTask: Task<AppUpdateCheckResult, Never>?
-    @ObservationIgnored private var lastFailedDownloadTag: String?
+    /// Releases whose download or install failed, which only a manual check tries again.
+    @ObservationIgnored private var failedTags: Set<String> = []
     /// Internal so tests can await a background download instead of sleeping.
     @ObservationIgnored private(set) var downloadTask: Task<Void, Never>?
 
@@ -139,6 +140,7 @@ public final class AppUpdateManager {
         } catch {
             // Forget the staged copy, so a retry downloads and validates a fresh one.
             self.stagedUpdate = nil
+            failedTags.insert(stagedUpdate.release.tagName)
             downloadState = .failed(.from(error))
         }
     }
@@ -236,7 +238,7 @@ private extension AppUpdateManager {
         if let stagedUpdate, stagedUpdate.release.version >= release.version {
             return
         }
-        if trigger == .automatic, lastFailedDownloadTag == release.tagName {
+        if trigger == .automatic, failedTags.contains(release.tagName) {
             return
         }
         do {
@@ -261,7 +263,7 @@ private extension AppUpdateManager {
             downloadState = .staging(release)
             let stagedUpdate = try await stager.stageDownloadedUpdate(release: release, downloadedZIPURL: zipURL)
             self.stagedUpdate = stagedUpdate
-            lastFailedDownloadTag = nil
+            failedTags.remove(release.tagName)
             downloadState = .readyToInstall(stagedUpdate)
         } catch {
             downloadFailed(release, error: error)
@@ -269,7 +271,7 @@ private extension AppUpdateManager {
     }
 
     func downloadFailed(_ release: AppUpdateRelease, error: any Error) {
-        lastFailedDownloadTag = release.tagName
+        failedTags.insert(release.tagName)
         // An older staged update is still installable, so keep offering it over the failure.
         if let stagedUpdate {
             downloadState = .readyToInstall(stagedUpdate)

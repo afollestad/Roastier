@@ -277,7 +277,7 @@ extension AppUpdateManagerTests {
     }
 
     @Test
-    func failedInstallForgetsTheStagedUpdateSoARetryDownloadsAgain() async {
+    func failedInstallIsDownloadedAgainOnlyByAManualCheck() async {
         let failure = AppUpdateFailure(message: "Roastier's install location is not writable.")
         installer.setError(failure)
         stager.setLoadResult(makeStagedUpdate(makeRelease()))
@@ -288,10 +288,31 @@ extension AppUpdateManagerTests {
         #expect(manager.downloadState == .failed(failure))
         #expect(manager.stagedUpdate == nil)
 
+        await manager.runCheck(trigger: .automatic)
+        #expect(manager.downloadTask == nil)
+        #expect(manager.downloadState == .failed(failure))
+
         await manager.forceCheck()
         await manager.downloadTask?.value
         #expect(downloader.downloadedTags == ["v0.2.0"])
         #expect(manager.badge == .readyToInstall)
+    }
+
+    @Test
+    func failedInstallOfAnOlderUpdateDoesNotUnblockANewerFailedDownload() async {
+        stager.setLoadResult(makeStagedUpdate(makeRelease()))
+        client.setResult(.found(makeRelease("0.3.0")))
+        downloader.setError(AppUpdateFailure(message: "offline"))
+        installer.setError(AppUpdateFailure(message: "modified"))
+        let manager = makeManager()
+        await manager.loadStagedUpdate()
+        await manager.runCheck(trigger: .automatic)
+        await manager.downloadTask?.value
+        await manager.installDownloadedUpdate()
+
+        await manager.runCheck(trigger: .automatic)
+        #expect(manager.downloadTask == nil)
+        #expect(downloader.downloadedTags == ["v0.3.0"])
     }
 
     private func makeManager(
