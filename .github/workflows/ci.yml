@@ -52,8 +52,9 @@ jobs:
       - name: Test
         run: ./scripts/test.sh
 
+      # Compared with the empty tree, since a clean checkout has no changes to check.
       - name: Check whitespace
-        run: git diff --check
+        run: git diff --check "$(git hash-object -t tree /dev/null)" HEAD
 
       - name: Upload build logs
         if: failure()
