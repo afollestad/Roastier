@@ -79,6 +79,21 @@ final class AppUpdateInstallerTests {
     }
 
     @Test
+    func refusesToInstallOverALockedApp() async throws {
+        let stagedUpdate = try stageUpdate()
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: fixture.runningAppURL.path)
+        defer {
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: fixture.runningAppURL.path)
+        }
+
+        await expectInstallFails(
+            "Roastier is locked. Uncheck Locked in its Finder Info window to install updates.",
+            stagedUpdate,
+            runner: FakeProcessRunner(handler: UpdateFixture.stagingHandler())
+        )
+    }
+
+    @Test
     func installsOverAnAppCarryingFinderMetadata() async throws {
         let stagedUpdate = try stageUpdate()
         let signing = UpdateFixture.stagingHandler()

@@ -10,8 +10,8 @@ struct AppUpdateInstallLocation: @unchecked Sendable {
             .flatMap(AppUpdateVersion.init(string:))
     }
 
-    /// The running bundle's URL, once it is an app bundle outside a translocation or build folder, in a writable
-    /// parent the install helper can swap it within.
+    /// The running bundle's URL, once it is an unlocked app bundle outside a translocation or build folder, in a
+    /// writable parent the install helper can swap it within.
     func validatedBundleURL() throws -> URL {
         let bundleURL = bundle.bundleURL.standardizedFileURL
         let path = bundleURL.path
@@ -26,6 +26,10 @@ struct AppUpdateInstallLocation: @unchecked Sendable {
         }
         guard fileManager.isWritableFile(atPath: bundleURL.deletingLastPathComponent().path) else {
             throw AppUpdateFailure(message: "Roastier's install location is not writable.")
+        }
+        // Finder's Locked checkbox sets this flag, which stops the helper from moving the app aside.
+        guard try fileManager.attributesOfItem(atPath: path)[.immutable] as? Bool != true else {
+            throw AppUpdateFailure(message: "Roastier is locked. Uncheck Locked in its Finder Info window to install updates.")
         }
         return bundleURL
     }
