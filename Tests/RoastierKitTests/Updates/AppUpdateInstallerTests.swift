@@ -94,6 +94,22 @@ final class AppUpdateInstallerTests {
     }
 
     @Test
+    func refusesToInstallOverAModifiedApp() async throws {
+        let stagedUpdate = try stageUpdate()
+        let runningAppPath = fixture.runningAppURL.path
+        let runner = FakeProcessRunner { _, args in
+            let isRunningApp = args.last == runningAppPath
+            return ProcessResult(stdout: "", stderr: isRunningApp ? "a sealed resource is missing" : "", exitCode: isRunningApp ? 1 : 0)
+        }
+
+        await expectInstallFails(
+            "This copy of Roastier was modified, so it can't update itself. Download it again from GitHub.",
+            stagedUpdate,
+            runner: runner
+        )
+    }
+
+    @Test
     func installsOverAnAppCarryingFinderMetadata() async throws {
         let stagedUpdate = try stageUpdate()
         let signing = UpdateFixture.stagingHandler()

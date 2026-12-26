@@ -96,11 +96,14 @@ private extension AppUpdateInstaller {
         }
 
         // Not `--strict`, which rejects the metadata Finder writes on an app given a label or custom icon.
-        try await processRunner.runRequired(
+        let runningAppCheck = try await processRunner.run(
             executable: "/usr/bin/codesign",
-            args: ["--verify", "--deep", "--verbose=2", targetAppURL.path],
-            failureMessage: "The running app is not signed correctly."
+            args: ["--verify", "--deep", targetAppURL.path],
+            timeout: .seconds(120)
         )
+        guard runningAppCheck.succeeded else {
+            throw AppUpdateFailure(message: "This copy of Roastier was modified, so it can't update itself. Download it again from GitHub.")
+        }
         try await bundleValidator.validate(stagedUpdate.appBundleURL, release: stagedUpdate.release)
         return stagedDirectory
     }
