@@ -320,6 +320,7 @@ final class FakeStager: AppUpdateStaging {
     }
 }
 
+/// Returns instead of quitting, which leaves the manager's install in progress.
 final class FakeInstaller: AppUpdateInstalling {
     private let state = Mutex<(error: AppUpdateFailure?, installed: [StagedAppUpdate])>((nil, []))
 

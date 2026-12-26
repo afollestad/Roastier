@@ -212,6 +212,10 @@ private extension AppUpdateManager {
         guard downloadTask == nil else {
             return
         }
+        // Staging a newer release deletes the older one, which the install still has to copy.
+        if case .installing = downloadState {
+            return
+        }
         if let stagedUpdate, stagedUpdate.release.version >= release.version {
             return
         }

@@ -226,10 +226,23 @@ struct AppUpdateManagerTests {
         let manager = makeManager()
         await manager.loadStagedUpdate()
 
-        // The fake installer returns instead of quitting, leaving the first install in progress.
         await manager.installDownloadedUpdate()
         await manager.installDownloadedUpdate()
         #expect(installer.installed.count == 1)
+    }
+
+    @Test
+    func newerReleaseFoundDuringAnInstallIsNotDownloaded() async {
+        stager.setLoadResult(makeStagedUpdate(makeRelease()))
+        client.setResult(.found(makeRelease("0.3.0")))
+        let manager = makeManager()
+        await manager.loadStagedUpdate()
+
+        await manager.installDownloadedUpdate()
+        await manager.forceCheck()
+        #expect(manager.downloadTask == nil)
+        #expect(downloader.downloadedTags.isEmpty)
+        #expect(manager.downloadState == .installing(makeStagedUpdate(makeRelease())))
     }
 
     @Test
