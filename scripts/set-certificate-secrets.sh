@@ -42,6 +42,10 @@ export_identities() {
     exit 1
   fi
 }
+# Prints "<hash> <name>" per identity. A renewed certificate keeps its name, so only the hash tells them apart.
+list_identities() {
+  security find-identity "$1" | sed -nE 's/^ *[0-9]+\) ([0-9A-F]{40}) "(.*)".*$/\1 \2/p' | sort -u
+}
 cleanup() {
   security delete-keychain "$staging" 2>/dev/null || true
   security delete-keychain "$verify" 2>/dev/null || true
@@ -67,25 +71,23 @@ if ! security import "$source_p12" -k "$staging" -P "$source_password" -A >/dev/
 fi
 
 # Keep only Developer ID Application identities.
-security find-identity "$staging" \
-  | sed -nE 's/^ *[0-9]+\) ([0-9A-F]{40}) "(.*)".*$/\1 \2/p' \
-  | sort -u \
-  | while read -r hash name; do
-      case "$name" in
-        "Developer ID Application: "*) ;;
-        *) security delete-identity -Z "$hash" "$staging" >/dev/null ;;
-      esac
-    done
-identities=$(security find-identity "$staging" | sed -nE 's/^ *[0-9]+\) [0-9A-F]{40} "(.*)".*$/\1/p' | sort -u)
+list_identities "$staging" | while read -r hash name; do
+  case "$name" in
+    "Developer ID Application: "*) ;;
+    *) security delete-identity -Z "$hash" "$staging" >/dev/null ;;
+  esac
+done
+identities=$(list_identities "$staging")
 if [ -z "$identities" ]; then
   echo "error: no Developer ID Application identity with a private key found" >&2
   exit 1
 fi
 if [ "$(printf '%s\n' "$identities" | wc -l | tr -d ' ')" -ne 1 ]; then
-  echo "error: expected one Developer ID Application identity; delete the extra ones and rerun:" >&2
-  printf '  %s\n' "$identities" >&2
+  echo "error: expected one Developer ID Application identity; export only the one CI should use from Keychain Access as a .p12 and pass that file:" >&2
+  printf '%s\n' "$identities" | sed 's/^/  /' >&2
   exit 1
 fi
+identity=${identities#* }
 
 password=$(openssl rand -hex 16)
 p12="$work_dir/developer-id.p12"
@@ -95,14 +97,14 @@ export_identities -k "$staging" -P "$password" -o "$p12"
 security create-keychain -p "$(openssl rand -hex 16)" "$verify"
 security import "$p12" -k "$verify" -P "$password" -T /usr/bin/codesign >/dev/null
 if ! security find-identity -v -p codesigning "$verify" | grep -q '"Developer ID Application: '; then
-  echo "error: $identities is not valid for code signing (expired or untrusted)" >&2
+  echo "error: $identity is not valid for code signing (expired or untrusted)" >&2
   exit 1
 fi
 
 if [ "$dry_run" -eq 1 ]; then
-  echo "Dry run: $identities is ready for CI; no secrets changed."
+  echo "Dry run: $identity is ready for CI; no secrets changed."
   exit 0
 fi
 base64 -i "$p12" | gh secret set MACOS_CERTIFICATE_P12_BASE64 -R "$repo"
 printf '%s' "$password" | gh secret set MACOS_CERTIFICATE_PASSWORD -R "$repo"
-echo "Set MACOS_CERTIFICATE_P12_BASE64 and MACOS_CERTIFICATE_PASSWORD on $repo from $identities."
+echo "Set MACOS_CERTIFICATE_P12_BASE64 and MACOS_CERTIFICATE_PASSWORD on $repo from $identity."
