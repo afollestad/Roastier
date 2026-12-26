@@ -27,7 +27,7 @@ jobs:
       dsym_artifact_name: ${{ steps.version.outputs.dsym_artifact_name }}
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
@@ -54,7 +54,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_27.0.app/Contents/Developer
     steps:
       - name: Check out repository
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
 
@@ -144,7 +144,7 @@ jobs:
 
       - name: Upload canary app
         if: needs.detect.outputs.mode == 'canary'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.detect.outputs.artifact_name }}
           path: ${{ steps.canary.outputs.app_dir }}
@@ -153,7 +153,7 @@ jobs:
 
       - name: Upload dry run artifact
         if: needs.detect.outputs.mode == 'dry-run'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.detect.outputs.artifact_name }}
           path: ${{ steps.package.outputs.zip_path }}
@@ -163,7 +163,7 @@ jobs:
       # Releases attach the dSYMs to the GitHub Release instead.
       - name: Upload dSYMs
         if: needs.detect.outputs.mode != 'release'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ needs.detect.outputs.dsym_artifact_name }}
           path: ${{ steps.dsyms.outputs.dsym_path }}
@@ -177,15 +177,16 @@ jobs:
           TAG_NAME: ${{ needs.detect.outputs.tag }}
         run: scripts/ci/resolve-previous-release.py
 
+      # Dry runs install Node.js and Copilot too, so a broken pin shows up before a release.
       - name: Set up Node.js
-        if: needs.detect.outputs.mode == 'release'
-        uses: actions/setup-node@v4
+        if: needs.detect.outputs.mode != 'canary'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
       # Pinned because it runs with this job's write token. `@github/copilot` would add a dependency that isn't.
       - name: Install Copilot CLI
-        if: needs.detect.outputs.mode == 'release'
+        if: needs.detect.outputs.mode != 'canary'
         run: npm install --global @github/copilot-darwin-arm64@1.0.129
 
       - name: Build release notes with Copilot
@@ -218,7 +219,7 @@ jobs:
       # The tag now exists, so no later run can publish this version.
       - name: Keep the files of an unpublished release
         if: failure() && steps.publish.outcome == 'failure'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Roastier-${{ needs.detect.outputs.tag }}
           path: ${{ env.RELEASE_PATH }}
