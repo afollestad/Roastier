@@ -56,7 +56,7 @@ Releases are tag-driven by CI: bump the version in `Resources/Info.plist`, commi
 ## Failures
 
 - **Before `Create and push tag`:** nothing was published. Fix the cause, then `gh run rerun <run-id> --failed` or push again.
-- **After `Create and push tag`:** the tag exists without a release. Ask the user before deleting the tag or creating the release by hand.
+- **After `Create and push tag`:** check `gh release view vX.Y.Z` for a leftover draft or a live release. The run keeps the notarized ZIP, dSYMs, and release notes for 14 days: `gh run download <run-id> -n Roastier-vX.Y.Z -D <empty folder>`. Ask the user before publishing them by hand under the same file names, or deleting the tag.
 - **`Check secrets` or `Import signing certificate`:** point the user to `RELEASING.md` → Secrets; `./scripts/set-certificate-secrets.sh` resets the certificate secrets.
 
 ## Rules

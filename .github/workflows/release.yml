@@ -207,9 +207,20 @@ jobs:
 
       - name: Create GitHub Release
         if: needs.detect.outputs.mode == 'release'
+        id: publish
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ needs.detect.outputs.tag }}
           ZIP_PATH: ${{ steps.package.outputs.zip_path }}
           DSYM_PATH: ${{ steps.dsyms.outputs.dsym_path }}
         run: scripts/ci/create-github-release.sh
+
+      # The tag now exists, so no later run can publish this version.
+      - name: Keep the files of an unpublished release
+        if: failure() && steps.publish.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: Roastier-${{ needs.detect.outputs.tag }}
+          path: ${{ env.RELEASE_PATH }}
+          if-no-files-found: error
+          retention-days: 14

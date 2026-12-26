@@ -1,12 +1,15 @@
 #!/bin/bash
 set -euo pipefail
 
-: "${TAG_NAME:?}" "${ZIP_PATH:?}" "${DSYM_PATH:?}" "${RELEASE_NOTES_PATH:?}" "${APP_NAME:?}" "${GITHUB_REPOSITORY:?}"
+: "${TAG_NAME:?}" "${ZIP_PATH:?}" "${DSYM_PATH:?}" "${RELEASE_PATH:?}" "${RELEASE_NOTES_PATH:?}" "${APP_NAME:?}" "${GITHUB_REPOSITORY:?}"
 
 if [ ! -s "$RELEASE_NOTES_PATH" ]; then
   echo "error: release notes file is missing or empty: $RELEASE_NOTES_PATH" >&2
   exit 1
 fi
+
+# The workflow uploads this folder if publishing fails.
+cp "$RELEASE_NOTES_PATH" "$RELEASE_PATH/release-notes.md"
 
 # The app ships stripped, so the dSYMs ride along as a second asset: crash reports from this build
 # symbolicate against nothing else.
