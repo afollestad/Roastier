@@ -20,6 +20,11 @@ struct AppUpdateBundleValidator: Sendable {
         if let runningVersion = installLocation.runningVersion, version <= runningVersion {
             throw AppUpdateFailure(message: "The update is not newer than this Roastier build.")
         }
+        // macOS refuses to open such an app, so the helper would roll back and Roastier would offer it again.
+        if let requiredSystemVersion = infoPlist?["LSMinimumSystemVersion"] as? String,
+           requiredSystemVersion.compare(Self.systemVersion, options: .numeric) == .orderedDescending {
+            throw AppUpdateFailure(message: "Roastier \(version) needs macOS \(requiredSystemVersion) or later.")
+        }
 
         // The signing checks below compare names as text, so require a chain to Apple's root here.
         try await processRunner.runRequired(
@@ -37,6 +42,11 @@ struct AppUpdateBundleValidator: Sendable {
 }
 
 private extension AppUpdateBundleValidator {
+    static var systemVersion: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    }
+
     func verifySigningMatchesRunningApp(_ appURL: URL) async throws {
         let runningSignature = try await signatureDetails(for: installLocation.bundle.bundleURL)
         let updateSignature = try await signatureDetails(for: appURL)

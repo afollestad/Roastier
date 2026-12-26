@@ -150,14 +150,20 @@ struct UpdateFixture {
         try? FileManager.default.removeItem(at: root)
     }
 
-    static func writeApp(at appURL: URL, version: String, bundleIdentifier: String = bundleIdentifier) throws {
+    static func writeApp(
+        at appURL: URL,
+        version: String,
+        bundleIdentifier: String = bundleIdentifier,
+        minimumSystemVersion: String = "26.0"
+    ) throws {
         let contentsURL = appURL.appendingPathComponent("Contents", isDirectory: true)
         try FileManager.default.createDirectory(at: contentsURL, withIntermediateDirectories: true)
         let infoPlist: [String: Any] = [
             "CFBundleExecutable": "Roastier",
             "CFBundleIdentifier": bundleIdentifier,
             "CFBundlePackageType": "APPL",
-            "CFBundleShortVersionString": version
+            "CFBundleShortVersionString": version,
+            "LSMinimumSystemVersion": minimumSystemVersion
         ]
         try PropertyListSerialization.data(fromPropertyList: infoPlist, format: .xml, options: 0)
             .write(to: contentsURL.appendingPathComponent("Info.plist"))
@@ -168,6 +174,7 @@ struct UpdateFixture {
     static func stagingHandler(
         extractedVersion: String = "0.2.0",
         extractedBundleIdentifier: String = bundleIdentifier,
+        extractedMinimumSystemVersion: String = "26.0",
         stagedSignature: String = signature,
         spctlExitCode: Int32 = 0
     ) -> FakeProcessRunner.Handler {
@@ -175,7 +182,12 @@ struct UpdateFixture {
             switch (executable, args.first) {
             case ("/usr/bin/ditto", "-x"):
                 let extractedAppURL = URL(fileURLWithPath: args[3]).appendingPathComponent("Roastier.app")
-                try writeApp(at: extractedAppURL, version: extractedVersion, bundleIdentifier: extractedBundleIdentifier)
+                try writeApp(
+                    at: extractedAppURL,
+                    version: extractedVersion,
+                    bundleIdentifier: extractedBundleIdentifier,
+                    minimumSystemVersion: extractedMinimumSystemVersion
+                )
                 return FakeProcessRunner.success
             case ("/usr/sbin/spctl", _):
                 return ProcessResult(stdout: "", stderr: spctlExitCode == 0 ? "" : "rejected", exitCode: spctlExitCode)

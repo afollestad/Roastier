@@ -89,6 +89,12 @@ final class AppUpdateStagerTests {
     }
 
     @Test
+    func rejectsAnUpdateThatNeedsANewerMacOS() async {
+        let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler(extractedMinimumSystemVersion: "100.0"))
+        await expectStagingFails("Roastier 0.2.0 needs macOS 100.0 or later.", runner: runner)
+    }
+
+    @Test
     func rejectsVersionThatDoesNotMatchTheRelease() async {
         let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler(extractedVersion: "0.3.0"))
         await expectStagingFails("The update's version does not match v0.2.0.", runner: runner)
