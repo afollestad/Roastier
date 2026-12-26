@@ -9,12 +9,18 @@ struct AppUpdateInstallHelperScript: Sendable {
         relaunchGraceSeconds: 3
     )
 
+    static let shellURL = URL(fileURLWithPath: "/bin/zsh")
+
     let copyExecutableURL: URL
     let openExecutableURL: URL
     let relaunchGraceSeconds: TimeInterval
 
-    func arguments(for invocation: AppUpdateInstallHelperInvocation) -> [String] {
+    /// Arguments for `shellURL`. `-f` skips the user's `.zshenv`, whose aliases and functions could replace the
+    /// commands the helper runs.
+    func shellArguments(for invocation: AppUpdateInstallHelperInvocation) -> [String] {
         [
+            "-f",
+            invocation.helperURL.path,
             "\(invocation.runningProcessIdentifier)",
             invocation.stagedAppURL.path,
             invocation.stagedDirectoryURL.path,

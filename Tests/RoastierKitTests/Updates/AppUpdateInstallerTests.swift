@@ -25,11 +25,11 @@ final class AppUpdateInstallerTests {
         try await makeInstaller(runner).installAndRelaunch(stagedUpdate: stagedUpdate)
 
         let launch = try #require(launches.all.first)
-        #expect(FileManager.default.fileExists(atPath: launch.helperURL.path))
-        #expect(launch.arguments[0] == "4242")
-        #expect(launch.arguments[1] == stagedUpdate.appBundleURL.path)
-        #expect(URL(fileURLWithPath: launch.arguments[3]).lastPathComponent == "Roastier.app")
-        #expect(URL(fileURLWithPath: launch.arguments[4]).lastPathComponent.hasPrefix(".Roastier.app.backup-"))
+        #expect(FileManager.default.fileExists(atPath: launch[1]))
+        #expect(launch[2] == "4242")
+        #expect(launch[3] == stagedUpdate.appBundleURL.path)
+        #expect(URL(fileURLWithPath: launch[5]).lastPathComponent == "Roastier.app")
+        #expect(URL(fileURLWithPath: launch[6]).lastPathComponent.hasPrefix(".Roastier.app.backup-"))
         #expect(didTerminate)
         let verifiedStagedApp = runner.invocations.contains { invocation in
             invocation.last == stagedUpdate.appBundleURL.path
@@ -116,8 +116,8 @@ final class AppUpdateInstallerTests {
             },
             bundle: fixture.runningBundle,
             processIdentifier: { 4242 },
-            launchHelper: { [launches] helperURL, arguments in
-                launches.record(helperURL: helperURL, arguments: arguments)
+            launchHelper: { [launches] shellArguments in
+                launches.record(shellArguments)
             }
         )
     }
@@ -141,13 +141,13 @@ final class AppUpdateInstallerTests {
 }
 
 private final class HelperLaunches: Sendable {
-    private let launches = Mutex<[(helperURL: URL, arguments: [String])]>([])
+    private let launches = Mutex<[[String]]>([])
 
-    var all: [(helperURL: URL, arguments: [String])] {
+    var all: [[String]] {
         launches.withLock { $0 }
     }
 
-    func record(helperURL: URL, arguments: [String]) {
-        launches.withLock { $0.append((helperURL, arguments)) }
+    func record(_ shellArguments: [String]) {
+        launches.withLock { $0.append(shellArguments) }
     }
 }

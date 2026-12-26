@@ -45,6 +45,18 @@ final class AppUpdateInstallHelperScriptTests {
     }
 
     @Test
+    func ignoresTheUsersShellStartupFile() throws {
+        let fixture = try makeFixture(copyScript: Self.copyScript, openScript: Self.recordingOpenScript)
+        let startupDirectory = root.appendingPathComponent("Home", isDirectory: true)
+        try FileManager.default.createDirectory(at: startupDirectory, withIntermediateDirectories: true)
+        try "rm() { return 1 }".write(to: startupDirectory.appendingPathComponent(".zshenv"), atomically: true, encoding: .utf8)
+
+        #expect(try fixture.run(environment: ["ZDOTDIR": startupDirectory.path]) == 0)
+        #expect(exists(fixture.targetAppURL.appendingPathComponent("new.txt")))
+        #expect(!exists(fixture.backupAppURL))
+    }
+
+    @Test
     func copyFailureRestoresAppAndMetadata() throws {
         let fixture = try makeFixture(copyScript: "#!/bin/zsh\nexit 1", openScript: Self.recordingOpenScript)
 
@@ -152,10 +164,10 @@ private struct HelperFixture {
     let openInvocationsURL: URL
 
     /// Runs the helper to completion; `Int32.max` is never a live PID, so it skips waiting for the app to quit.
-    func run() throws -> Int32 {
+    func run(environment: [String: String] = [:]) throws -> Int32 {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = [helperURL.path] + script.arguments(for: AppUpdateInstallHelperInvocation(
+        process.executableURL = AppUpdateInstallHelperScript.shellURL
+        process.arguments = script.shellArguments(for: AppUpdateInstallHelperInvocation(
             runningProcessIdentifier: Int32.max,
             stagedAppURL: stagedAppURL,
             stagedDirectoryURL: stagedDirectoryURL,
@@ -166,9 +178,9 @@ private struct HelperFixture {
             quarantinedMetadataURL: quarantinedMetadataURL,
             helperURL: helperURL
         ))
-        process.environment = ProcessInfo.processInfo.environment.merging(
-            ["EXPECTED_METADATA_FILE": metadataURL.path, "OPEN_INVOCATIONS_FILE": openInvocationsURL.path]
-        ) { _, fixtureValue in fixtureValue }
+        process.environment = ProcessInfo.processInfo.environment
+            .merging(["EXPECTED_METADATA_FILE": metadataURL.path, "OPEN_INVOCATIONS_FILE": openInvocationsURL.path]) { $1 }
+            .merging(environment) { $1 }
         try process.run()
         process.waitUntilExit()
         return process.terminationStatus

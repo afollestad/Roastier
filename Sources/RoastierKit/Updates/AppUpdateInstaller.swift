@@ -2,7 +2,7 @@ import Foundation
 
 /// Hands a staged update to a detached helper script that swaps it in after this process quits, then quits.
 struct AppUpdateInstaller: AppUpdateInstalling, @unchecked Sendable {
-    typealias LaunchHelper = @Sendable (_ helperURL: URL, _ arguments: [String]) throws -> Void
+    typealias LaunchHelper = @Sendable (_ shellArguments: [String]) throws -> Void
 
     private let updatesDirectory: URL
     private let storagePaths: AppUpdateStoragePaths
@@ -58,7 +58,7 @@ struct AppUpdateInstaller: AppUpdateInstalling, @unchecked Sendable {
             .appendingPathComponent(".Roastier.app.backup-\(UUID().uuidString)", isDirectory: true)
 
         try helperScript.contents.write(to: helperURL, atomically: true, encoding: .utf8)
-        try launchHelper(helperURL, helperScript.arguments(for: AppUpdateInstallHelperInvocation(
+        try launchHelper(helperScript.shellArguments(for: AppUpdateInstallHelperInvocation(
             runningProcessIdentifier: processIdentifier(),
             stagedAppURL: stagedUpdate.appBundleURL,
             stagedDirectoryURL: stagedDirectory,
@@ -72,10 +72,10 @@ struct AppUpdateInstaller: AppUpdateInstalling, @unchecked Sendable {
         await terminateApp()
     }
 
-    static func launchDetachedHelper(helperURL: URL, arguments: [String]) throws {
+    static func launchDetachedHelper(shellArguments: [String]) throws {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        process.arguments = [helperURL.path] + arguments
+        process.executableURL = AppUpdateInstallHelperScript.shellURL
+        process.arguments = shellArguments
         try process.run()
     }
 }
