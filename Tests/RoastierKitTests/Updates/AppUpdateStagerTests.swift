@@ -31,6 +31,17 @@ final class AppUpdateStagerTests {
     }
 
     @Test
+    func removesFilesLeftByAnInterruptedStaging() async throws {
+        let leftoverAppURL = fixture.updatesDirectory.appendingPathComponent("Working/\(UUID().uuidString)/Extracted/Roastier.app")
+        try UpdateFixture.writeApp(at: leftoverAppURL, version: "0.1.5")
+
+        let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler())
+        _ = try await makeStager(runner).stageDownloadedUpdate(release: makeRelease(), downloadedZIPURL: zipURL)
+
+        #expect(try workingDirectories().isEmpty)
+    }
+
+    @Test
     func stagesLoadsAndCleansUpWhenStorageIsBehindASymlink() async throws {
         let linkURL = fixture.root.appendingPathComponent("Linked")
         try FileManager.default.createDirectory(at: fixture.updatesDirectory, withIntermediateDirectories: true)

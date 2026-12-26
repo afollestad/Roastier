@@ -30,9 +30,10 @@ struct AppUpdateStager: AppUpdateStaging, @unchecked Sendable {
 
     func stageDownloadedUpdate(release: AppUpdateRelease, downloadedZIPURL: URL) async throws -> StagedAppUpdate {
         try validateInstallLocation()
-        let workingDirectory = storagePaths.updatesDirectory
-            .appendingPathComponent("Working", isDirectory: true)
-            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let workingRoot = storagePaths.updatesDirectory.appendingPathComponent("Working", isDirectory: true)
+        // Quitting while staging skips the cleanup below, so clear what an earlier launch left behind.
+        try? fileManager.removeItem(at: workingRoot)
+        let workingDirectory = workingRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
         let extractedDirectory = workingDirectory.appendingPathComponent("Extracted", isDirectory: true)
         try fileManager.createDirectory(at: extractedDirectory, withIntermediateDirectories: true)
         defer {
