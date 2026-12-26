@@ -95,9 +95,10 @@ private extension AppUpdateInstaller {
             throw AppUpdateFailure(message: "The downloaded update's metadata is no longer available.")
         }
 
+        // Not `--strict`, which rejects the metadata Finder writes on an app given a label or custom icon.
         try await processRunner.runRequired(
             executable: "/usr/bin/codesign",
-            args: ["--verify", "--deep", "--strict", "--verbose=2", targetAppURL.path],
+            args: ["--verify", "--deep", "--verbose=2", targetAppURL.path],
             failureMessage: "The running app is not signed correctly."
         )
         try await bundleValidator.validate(stagedUpdate.appBundleURL, release: stagedUpdate.release)

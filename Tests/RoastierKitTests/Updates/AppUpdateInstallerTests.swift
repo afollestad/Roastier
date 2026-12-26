@@ -32,7 +32,9 @@ final class AppUpdateInstallerTests {
         #expect(URL(fileURLWithPath: launch.arguments[4]).lastPathComponent.hasPrefix(".Roastier.app.backup-"))
         #expect(didTerminate)
         let verifiedStagedApp = runner.invocations.contains { invocation in
-            invocation.last == stagedUpdate.appBundleURL.path && invocation.contains("=anchor apple generic")
+            invocation.last == stagedUpdate.appBundleURL.path
+                && invocation.contains("--strict")
+                && invocation.contains("=anchor apple generic")
         }
         #expect(verifiedStagedApp)
     }
@@ -74,6 +76,22 @@ final class AppUpdateInstallerTests {
         let runner = FakeProcessRunner(handler: UpdateFixture.stagingHandler())
 
         await expectInstallFails("The update's version does not match v0.2.0.", stagedUpdate, runner: runner)
+    }
+
+    @Test
+    func installsOverAnAppCarryingFinderMetadata() async throws {
+        let stagedUpdate = try stageUpdate()
+        let signing = UpdateFixture.stagingHandler()
+        let runner = FakeProcessRunner { executable, args in
+            let isRunningApp = !(args.last?.contains("/Updates/") ?? false)
+            guard isRunningApp, args.contains("--strict") else {
+                return try signing(executable, args)
+            }
+            return ProcessResult(stdout: "", stderr: "Disallowed xattr com.apple.FinderInfo", exitCode: 1)
+        }
+
+        try await makeInstaller(runner).installAndRelaunch(stagedUpdate: stagedUpdate)
+        #expect(didTerminate)
     }
 
     private func expectInstallFails(
