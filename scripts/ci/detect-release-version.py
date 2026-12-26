@@ -30,6 +30,12 @@ def read_versions_at(ref: str) -> tuple[str | None, str | None]:
     return parse_versions(result.stdout) if result.returncode == 0 else (None, None)
 
 
+def highest_released_build() -> int:
+    tags = subprocess.run(["git", "tag", "--list", "v*"], check=True, capture_output=True, text=True).stdout.split()
+    builds = [read_versions_at(f"refs/tags/{tag}")[1] for tag in tags]
+    return max((int(build) for build in builds if build and build.isdigit()), default=0)
+
+
 def release_tag_exists(tag: str) -> bool:
     result = subprocess.run(
         ["git", "ls-remote", "--exit-code", "--tags", "origin", f"refs/tags/{tag}"],
@@ -53,7 +59,7 @@ if build is None:
 
 before_sha = os.environ.get("BEFORE_SHA", "")
 creates_branch = not before_sha.strip("0")
-previous_version, previous_build = (None, None) if creates_branch else read_versions_at(before_sha)
+previous_version = None if creates_branch else read_versions_at(before_sha)[0]
 is_dry_run = os.environ.get("IS_DRY_RUN", "").lower() == "true"
 tag = f"v{version}"
 
@@ -78,8 +84,11 @@ if not SEMVER_PATTERN.fullmatch(version):
     raise SystemExit(f"error: version must be X.Y.Z, got {version!r}")
 if not build.isdigit():
     raise SystemExit(f"error: build number must be an integer, got {build!r}")
-if should_release and version_changed and previous_build and previous_build.isdigit() and int(build) <= int(previous_build):
-    raise SystemExit(f"error: build number must increase from {previous_build} to a larger integer, got {build}")
+if should_release:
+    # Not compared with the previous push, whose build number a retry repeats.
+    released_build = highest_released_build()
+    if int(build) <= released_build:
+        raise SystemExit(f"error: build number must increase from {released_build} to a larger integer, got {build}")
 
 # Releases attach their ZIP and dSYMs to the GitHub Release; every other mode uploads artifacts
 # named after the run, so a download says which commit it came from.

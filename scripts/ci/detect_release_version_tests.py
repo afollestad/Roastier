@@ -180,15 +180,22 @@ class DetectReleaseVersionTests(unittest.TestCase):
         self.assertEqual(outputs, {})
         self.assertIn("build number must be an integer", result.stderr)
 
-    def test_fails_when_a_release_does_not_increase_the_build_number(self) -> None:
+    def test_fails_until_a_release_increases_the_build_number(self) -> None:
+        self.commit_version("0.2.1", "10")
+        self.publish_tag("v0.2.1")
         previous = self.commit_version("0.2.2", "11")
-        self.commit_version("0.2.3", "11")
+        self.publish_tag("v0.2.2")
 
-        result, outputs = self.detect(before_sha=previous)
+        for push in ("bump", "retry"):
+            with self.subTest(push=push):
+                head = self.commit_version("0.2.3", "11")
 
-        self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(outputs, {})
-        self.assertIn("build number must increase from 11", result.stderr)
+                result, outputs = self.detect(before_sha=previous)
+
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(outputs, {})
+                self.assertIn("build number must increase from 11", result.stderr)
+                previous = head
 
 
 if __name__ == "__main__":

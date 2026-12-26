@@ -5,7 +5,7 @@ description: Prepare, dry-run, and trigger Roastier releases. Use when the user 
 
 # Release Roastier
 
-Releases are tag-driven by CI: bump the version in `Resources/Info.plist`, commit `Release Roastier vX.Y.Z`, and push `main`. The `Release` workflow then signs, notarizes, writes release notes with Copilot, pushes the `vX.Y.Z` tag, and publishes the GitHub Release. A push publishes whenever the current version's tag is missing, so a first or retried release needs no bump. `RELEASING.md` covers modes and secrets.
+Releases are tag-driven by CI: bump the version in `Resources/Info.plist`, commit `Release Roastier vX.Y.Z`, and push `main`. The `Release` workflow then signs, notarizes, writes release notes with Copilot, pushes the `vX.Y.Z` tag, and publishes the GitHub Release. A push publishes whenever the current version's tag is missing, so a first or retried release needs no version bump. `RELEASING.md` covers modes and secrets.
 
 ## Workflow
 
@@ -19,7 +19,7 @@ Releases are tag-driven by CI: bump the version in `Resources/Info.plist`, commi
    git ls-remote --tags origin "refs/tags/v$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)"
    ```
 
-4. **Current version untagged** (first or retried release): confirm with the user that this version should ship, then skip to step 7 and commit with `--allow-empty`.
+4. **Current version untagged** (first or retried release): confirm with the user that this version should ship. If its build number isn't higher than the latest release tag's, raise only that and continue at step 6; otherwise skip to step 7 and commit with `--allow-empty`.
 5. **Otherwise bump.** Ask for `patch`, `minor`, or `major` when unspecified (`X.Y.(Z+1)`, `X.(Y+1).0`, `(X+1).0.0`), and increment the build number by 1:
 
    ```sh
