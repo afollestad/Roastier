@@ -26,8 +26,6 @@ def parse_versions(data: bytes) -> tuple[str | None, str | None]:
 
 
 def read_versions_at(ref: str) -> tuple[str | None, str | None]:
-    if not ref or set(ref) == {"0"}:
-        return None, None
     result = subprocess.run(["git", "show", f"{ref}:{INFO_PLIST}"], check=False, capture_output=True)
     return parse_versions(result.stdout) if result.returncode == 0 else (None, None)
 
@@ -53,20 +51,23 @@ if version is None:
 if build is None:
     raise SystemExit(f"error: {INFO_PLIST} is missing {BUILD_KEY}")
 
-previous_version, previous_build = read_versions_at(os.environ.get("BEFORE_SHA", ""))
+before_sha = os.environ.get("BEFORE_SHA", "")
+creates_branch = not before_sha.strip("0")
+previous_version, previous_build = (None, None) if creates_branch else read_versions_at(before_sha)
 is_dry_run = os.environ.get("IS_DRY_RUN", "").lower() == "true"
 tag = f"v{version}"
 
 # Manual runs are always dry runs, so workflow_dispatch can never reach the tag or release steps.
-# Push-triggered releases require a readable previous version: the push that creates `main` (whose
-# `before` is all zeros) builds a canary, and a later push publishes the current version if its tag
-# is still missing, which also covers retrying a failed release.
+# The push that creates `main` (whose `before` is all zeros) builds a canary, and a later push
+# publishes the current version if its tag is still missing, which also covers retrying a failed
+# release. A force push can leave `before` out of the checkout, so an unreadable one doesn't count
+# as creating `main`.
 version_changed = previous_version is not None and previous_version != version
 has_release_tag = False if is_dry_run else release_tag_exists(tag)
 if not is_dry_run and version_changed and has_release_tag:
     raise SystemExit(f"error: release tag {tag} already exists")
 
-should_release = not is_dry_run and previous_version is not None and not has_release_tag
+should_release = not is_dry_run and not creates_branch and not has_release_tag
 # Every run builds. A push that cannot publish still produces a signed canary artifact, skipping
 # notarization because a notarytool round trip on every merge outweighs Gatekeeper acceptance for a
 # build that never ships.

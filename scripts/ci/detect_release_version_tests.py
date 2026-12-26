@@ -9,8 +9,7 @@ import unittest
 from pathlib import Path
 
 SCRIPT_PATH = Path(__file__).with_name("detect-release-version.py")
-# GitHub sends this instead of a parent commit when a push creates a ref, so the previous
-# Info.plist is unreadable and the run cannot know what changed.
+# GitHub sends this instead of a parent commit when a push creates a ref.
 ALL_ZEROS_SHA = "0" * 40
 
 
@@ -90,7 +89,7 @@ class DetectReleaseVersionTests(unittest.TestCase):
         self.assertEqual(outputs["artifact_name"], f"Roastier-canary-0.2.2-11-{head[:7]}")
         self.assertEqual(outputs["dsym_artifact_name"], f"Roastier-canary-0.2.2-11-{head[:7]}-dSYMs")
 
-    def test_builds_a_canary_when_the_previous_info_plist_is_unreadable(self) -> None:
+    def test_builds_a_canary_for_the_push_that_creates_the_branch(self) -> None:
         for before_sha in ("", ALL_ZEROS_SHA):
             with self.subTest(before_sha=before_sha or "<empty>"):
                 self.commit_version("0.2.2", "11")
@@ -113,6 +112,23 @@ class DetectReleaseVersionTests(unittest.TestCase):
         # Both payloads become GitHub Release assets, so neither needs an artifact.
         self.assertEqual(outputs["artifact_name"], "")
         self.assertEqual(outputs["dsym_artifact_name"], "")
+
+    def test_releases_when_a_force_push_replaced_the_previous_commit(self) -> None:
+        self.commit_version("0.2.3", "12")
+
+        result, outputs = self.detect(before_sha="1" * 40)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs["mode"], "release")
+
+    def test_builds_a_canary_when_a_force_push_follows_the_release(self) -> None:
+        self.commit_version("0.2.3", "12")
+        self.publish_tag("v0.2.3")
+
+        result, outputs = self.detect(before_sha="1" * 40)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(outputs["mode"], "canary")
 
     def test_releases_an_unchanged_version_whose_tag_is_missing(self) -> None:
         previous = self.commit_version("0.1.0", "1")
